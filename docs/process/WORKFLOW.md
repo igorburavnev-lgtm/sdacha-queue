@@ -17,17 +17,27 @@ on its own.
 
 ## The path of a task
 
-1. **Issue.** The author files an issue using the `feature`, `bug` or `question` template. Machine:
-   `issue-triage` adds labels, checks whether "Given/When/Then" is present and whether the §N.M
-   references exist, and adds AI questions to the author (the answer must match a JSON schema).
-   Human: the author answers, the owner removes `needs-*` and takes the task into work.
-2. **Specification.** The developer with an agent writes `openspec/changes/<id>/` — proposal, tasks
-   and a spec delta. Machine: `openspec validate --strict`, `check_refs`. The reviewer approves it
-   in the PR.
+1. **Issue and product decision.** The author files an issue using the `feature`, `bug` or `question`
+   template. Machine: `issue-triage` checks Given/When/Then, active reglament references and approved
+   `D-NN` references; it labels a feature `needs-owner-decision` if no approved product basis is
+   supplied and drafts clarifying questions (the answer must match a JSON schema). Human: the author
+   clarifies the request, then the product owner compares it with the active reglament,
+   `docs/product/owner-decisions.md`, the PRD and the current specs/design/contract. A citation is
+   not proof that the cited clause covers the new behaviour. If an important rule is absent or
+   ambiguous, the owner records an approved `D-NN` or amends the active reglament before the task
+   proceeds. Do not start the specification, design, contract or implementation from an unresolved
+   product assumption. AI questions and author proposals are drafts, not owner approval.
+2. **Specification.** Only after the product-decision gate, the developer with an agent writes
+   `openspec/changes/<id>/` — proposal, tasks and a spec delta. Every new or changed requirement cites
+   the applicable active clause or approved `D-NN` and describes observable transitions and refusals.
+   Machine: `openspec validate --strict`, `check_refs`. The reviewer approves it in the PR.
 3. **Design.** `design/screens/<screen>.html`, `design/state-map.md` («API field → component variant
    → text») and `design/DESIGN.md` — the developer with a design agent. Machine: `design` with
-   `python3 design/check_contrast.py`; mockups and the audit — `npm run shoot` by hand. The reviewer
-   approves it.
+   `python3 design/check_contrast.py`; mockups and the audit — `npm run shoot` by hand. A new
+   availability state must have a distinct map row for its condition, accessible label, reason and
+   allowed action; it must not be inferred from colour or a generic `bookable = false`. The reviewer
+   approves it. Since CI checks tokens and contrast but not the mockup screenshot/keyboard audit,
+   record that manual review in the PR whenever a screen or state map changes.
 4. **Contract.** `api/openapi.yaml` and the bumped `info.version` — the developer with an agent.
    Machine: `redocly lint`, `pr_checks` (the contract only together with an OpenSpec change),
    `oasdiff breaking`. The reviewer approves it.
@@ -71,13 +81,16 @@ on its own.
 
 ## What blocks a merge
 
-Deterministic checks only: `design` (token contrast), `backend`, `frontend`, `docs-drift` (the
-deterministic part), the `checks` job in `ai-review`. The AI comment does not block: if it is right,
-the reviewer asks for a fix; if it is wrong, the reviewer says so in the thread.
+Deterministic checks only: `design` (token contrast), strict OpenSpec validation and Redocly lint in
+`ai-review`, `backend`, `frontend`, `docs-drift` (the deterministic part), and the other deterministic
+steps in the `checks` job. The AI comment does not block: if it is right, the reviewer asks for a fix;
+if it is wrong, the reviewer says so in the thread.
 
 ## A developer's personal workflow
 
-1. Take an issue labelled `ready-for-review` and read the acceptance criteria.
+1. Take an issue labelled `ready-for-review` and read the acceptance criteria. Do not start work
+   while `needs-owner-decision` is present; only the product owner can clear that gate after recording
+   the decision in an authoritative source.
 2. Ask the agent to draft `openspec/changes/<id>/` from the issue and the regulations; read
    `proposal.md` yourself — it is cheaper than reading code. If the task changes a booking or
    cancellation rule, the agent reads the skill `.skills/rule-change/SKILL.md`.

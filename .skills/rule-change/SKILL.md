@@ -19,9 +19,27 @@ checks:
 
 - A clause of the reglament edition in force (`docs/reglament/REG-QUEUE-2.md`, §N.M) or an owner
   decision D-NN from `docs/product/owner-decisions.md`.
+- The product scope and existing open questions in `docs/product/PRD.md`.
 - The change spec in `openspec/changes/<id>/`: proposal, spec delta, tasks.
-- If the clause is not in the reglament — stop and ask the owner. Interpreting the rule yourself is
-  not allowed.
+- If no applicable active clause or approved D-NN answers the behaviour, stop before drafting the
+  spec and ask the owner. A related rule is not authority: in particular, a temporary booking pause
+  is not a window cancellation. Do not infer the missing rule from an issue or an AI suggestion.
+
+## Before writing the spec
+
+Compare the issue with the active reglament, approved owner decisions, PRD, existing OpenSpec and
+`design/state-map.md`. If the feature adds a window-level booking state, surface these questions to the
+owner when the issue does not answer them:
+
+- Who may close and reopen booking, and does the restriction apply to teacher bookings as well as student self-booking?
+- What happens to existing bookings, cancellation rights and attendance while booking is closed?
+- Is the reason mandatory, how is it stored, and which users can see it?
+- Which transitions are allowed, including close/reopen, cancellation and repeated requests?
+- When closure overlaps with a taken slot, an existing booking, `TOO_LATE` or `NO_SHOW_LIMIT`, what state and
+  refusal should the student observe?
+
+Do not add an OpenSpec scenario, API field/error code or design state for an unresolved answer. The owner
+must record an approved D-NN or amend the active reglament first.
 
 ## Change
 

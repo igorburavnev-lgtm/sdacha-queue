@@ -48,7 +48,10 @@ Run the app:
    the `ErrorCode` schema.
 
 Changing behaviour: spec change first, then the contract, then the code. If sources disagree, do not
-pick one yourself — stop and describe the discrepancy in the issue or PR.
+pick one yourself — stop and describe the discrepancy in the issue or PR. If no applicable active
+reglament clause or approved `D-NN` answers a product question, stop before drafting the behaviour:
+ask the product owner to record an approved decision or amend the reglament. An issue, an AI
+suggestion, or a merely related clause is not an authoritative decision.
 
 ## Rules
 
