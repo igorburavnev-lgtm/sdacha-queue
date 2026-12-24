@@ -48,12 +48,18 @@ def main() -> int:
     print(f"resources/read {uri}: {len(text)} chars")
     bad += 0 if len(text) > 1000 else 1
 
+    decisions = call(proc, {"jsonrpc": "2.0", "id": 10, "method": "resources/read",
+                            "params": {"uri": "product://owner-decisions"}})
+    decisions_text = decisions["result"]["contents"][0]["text"]
+    print(f"resources/read product://owner-decisions: {len(decisions_text)} chars")
+    bad += 0 if "D-21" in decisions_text else 1
+
     tools = call(proc, {"jsonrpc": "2.0", "id": 4, "method": "tools/list"})["result"]["tools"]
     print(f"tools/list: {', '.join(t['name'] for t in tools)}")
 
     for i, (name, args) in enumerate([
         ("search_reglament", {"query": "book at least 2 hours before the slot starts"}),
-        ("task_context", {"issue_text": "Booking right — §3.3–3.5, as in the Slot.bookable flag."}),
+        ("task_context", {"issue_text": "Booking right — §3.3–3.5 and D-21, as in Slot.bookable."}),
         ("check_refs", {}),
     ], start=5):
         ans = call(proc, {"jsonrpc": "2.0", "id": i, "method": "tools/call",

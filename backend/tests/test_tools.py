@@ -47,6 +47,59 @@ def test_docs_check__repository_is_clean(tmp_path):
     assert "No discrepancies found" in out.read_text(encoding="utf-8")
 
 
+def triage_feature(tmp_path: Path, body: str) -> dict:
+    issue = tmp_path / "issue.json"
+    out = tmp_path / "triage.json"
+    issue.write_text(json.dumps({"title": "[feature] Window booking state", "body": body}), encoding="utf-8")
+    proc = run(str(ROOT / "tools" / "ai" / "triage_check.py"), str(issue), "--out", str(out))
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    return json.loads(out.read_text(encoding="utf-8"))
+
+
+def test_triage__feature_without_an_approved_basis_is_blocked(tmp_path):
+    result = triage_feature(
+        tmp_path,
+        "### User story\nAs a teacher, I want to pause booking for one window.\n"
+        "### Acceptance criteria\nGiven a teacher, when they pause booking, then students cannot book.",
+    )
+    assert "needs-owner-decision" in result["add_labels"]
+    assert "ready-for-review" not in result["add_labels"]
+    assert any("No active reglament clause or approved D-NN" in note for note in result["notes"])
+
+
+def test_triage__explicit_owner_decision_question_stays_blocked(tmp_path):
+    result = triage_feature(
+        tmp_path,
+        "### Product basis\nOwner decision required: may a teacher book during a pause?\n"
+        "### Acceptance criteria\nGiven a teacher, when booking is paused, then the rule is applied.",
+    )
+    assert "needs-owner-decision" in result["add_labels"]
+    assert "ready-for-review" not in result["add_labels"]
+    assert any("explicitly pending" in note for note in result["notes"])
+
+
+def test_triage__approved_owner_decision_is_a_supported_basis(tmp_path):
+    result = triage_feature(
+        tmp_path,
+        "### User story\nAs a teacher, I must not book a slot after it has started.\n"
+        "### Product basis\nD-21\n"
+        "### Acceptance criteria\n"
+        "Given a past slot, when a teacher books a student, then the booking is rejected.",
+    )
+    assert "ready-for-review" in result["add_labels"]
+    assert "needs-owner-decision" not in result["add_labels"]
+
+
+def test_triage__unknown_owner_decision_blocks_the_feature(tmp_path):
+    result = triage_feature(
+        tmp_path,
+        "### Product basis\nD-99\n"
+        "### Acceptance criteria\nGiven a teacher, when they check a slot, then the rule is applied.",
+    )
+    assert "needs-owner-decision" in result["add_labels"]
+    assert "ready-for-review" not in result["add_labels"]
+
+
 # ---- search over the reglament --------------------------------------------------------------
 
 
@@ -106,6 +159,32 @@ def test_context__reg_points_include_conditions_until_next_clause_or_section():
     assert points["1.1"] == "1.1. First clause.\nCondition and exception."
     assert points["1.2"] == "1.2. Last clause.\nFinal condition and exception."
     assert "## §2." not in points["1.2"]
+
+
+def test_context__triage_includes_product_decisions_and_open_questions(tmp_path):
+    issue = tmp_path / "issue.md"
+    issue.write_text("A feature with no cited source.", encoding="utf-8")
+    rendered = ai_context.triage(str(issue))
+    assert "Approved owner decisions (D-NN)" in rendered
+    assert "D-21" in rendered
+    assert "Product scope and open questions (PRD)" in rendered
+    assert "Open questions" in rendered
+
+
+def test_context__review_includes_cited_owner_decisions_and_prd(monkeypatch):
+    def fake_sh(*cmd: str) -> str:
+        if cmd[:2] == ("git", "diff") and "--name-only" in cmd:
+            return "openspec/specs/windows/spec.md\nopenspec/changes/pause-booking/tasks.md"
+        if cmd[:2] == ("git", "diff") and "--unified=3" in cmd:
+            return "+ The change follows D-21."
+        return ""
+
+    monkeypatch.setattr(ai_context, "sh", fake_sh)
+    rendered = ai_context.review("base", "head", None)
+    assert "Approved owner decisions cited" in rendered
+    assert "D-21" in rendered
+    assert "past slot" in rendered
+    assert "Product scope and open questions (PRD)" in rendered
 
 
 def test_render_review__findings_are_sequential_blocks_not_a_table():
@@ -172,7 +251,24 @@ def test_mcp__ping_and_resource_list():
     assert server.handle({"jsonrpc": "2.0", "id": 1, "method": "ping"})["result"] == {}
     listed = server.handle({"jsonrpc": "2.0", "id": 2, "method": "resources/list"})
     uris = {r["uri"] for r in listed["result"]["resources"]}
-    assert {"contract://openapi", "reglament://REG-QUEUE-2", "skill://rule-change"} <= uris
+    assert {
+        "contract://openapi",
+        "reglament://REG-QUEUE-2",
+        "product://owner-decisions",
+        "product://prd",
+        "skill://rule-change",
+    } <= uris
+
+
+def test_mcp__task_context_resolves_owner_decisions_and_surfaces_missing_authority():
+    server = _mcp_server()
+    cited = server.call_tool("task_context", {"issue_text": "This booking rule follows D-21."})
+    assert "[D-21]" in cited
+    assert "past slot" in cited
+
+    missing = server.call_tool("task_context", {"issue_text": "Pause booking for a window."})
+    assert "No §N.M or D-NN source is cited" in missing
+    assert "ask the owner" in missing
 
 
 def test_mcp__draft_reglament_and_foreign_protocol_version_are_rejected():
